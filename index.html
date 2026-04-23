@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monitoramento Remoto</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --panel: #0f1629;
+    --border: #1e2d4a;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --green: #00ff88;
+    --red: #ff3366;
+    --blue: #4488ff;
+    --text: #c8d8f0;
+    --muted: #4a6080;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Exo 2', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 2.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    font-family: var(--mono);
+    font-size: 1.1rem;
+    color: var(--accent);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .logo span { color: var(--muted); }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+  .dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+  .dot.error { background: var(--red); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* Cards grid */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.2rem;
+    margin-bottom: 1.2rem;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  .card.humidity::before { background: var(--blue); }
+  .card.limit::before { background: var(--accent2); }
+  .card.status::before { background: var(--green); }
+
+  .card-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 1rem;
+  }
+
+  .card-value {
+    font-family: var(--mono);
+    font-size: 3.5rem;
+    font-weight: 400;
+    line-height: 1;
+    color: var(--accent);
+    transition: color 0.3s;
+  }
+
+  .card.humidity .card-value { color: var(--blue); }
+
+  .card-unit {
+    font-family: var(--mono);
+    font-size: 1rem;
+    color: var(--muted);
+    margin-left: 0.3rem;
+  }
+
+  .card-sub {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 0.8rem;
+  }
+
+  /* Slider card */
+  .card.limit .card-value {
+    color: var(--accent2);
+    font-size: 2.8rem;
+  }
+
+  .slider-wrap {
+    margin-top: 1.2rem;
+  }
+
+  input[type=range] {
+    width: 100%;
+    -webkit-appearance: none;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: var(--accent2);
+    border: 2px solid var(--bg);
+    box-shadow: 0 0 8px var(--accent2);
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
+  .slider-labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-top: 0.4rem;
+  }
+
+  .btn-apply {
+    margin-top: 1rem;
+    width: 100%;
+    padding: 0.5rem;
+    background: transparent;
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.2s;
+  }
+
+  .btn-apply:hover {
+    background: var(--accent2);
+    color: var(--bg);
+  }
+
+  .btn-apply:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Status LEDs */
+  .card.status { grid-column: 1 / -1; }
+
+  .leds {
+    display: flex;
+    gap: 2rem;
+    margin-top: 0.5rem;
+  }
+
+  .led-item {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .led-indicator {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--muted);
+    border: 1px solid var(--border);
+    transition: all 0.3s;
+    flex-shrink: 0;
+  }
+
+  .led-indicator.on-red {
+    background: var(--red);
+    box-shadow: 0 0 12px var(--red);
+    border-color: var(--red);
+  }
+
+  .led-indicator.on-blue {
+    background: var(--blue);
+    box-shadow: 0 0 12px var(--blue);
+    border-color: var(--blue);
+  }
+
+  .led-label {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--text);
+  }
+
+  .led-state {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-left: auto;
+  }
+
+  /* Auth panel */
+  #auth-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2rem;
+    max-width: 480px;
+    margin: 4rem auto;
+  }
+
+  #auth-panel h2 {
+    font-family: var(--mono);
+    font-size: 0.9rem;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+  }
+
+  .field {
+    margin-bottom: 1rem;
+  }
+
+  .field label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 0.4rem;
+  }
+
+  .field input {
+    width: 100%;
+    padding: 0.6rem 0.8rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .field input:focus { border-color: var(--accent); }
+
+  .btn-connect {
+    width: 100%;
+    margin-top: 0.5rem;
+    padding: 0.7rem;
+    background: var(--accent);
+    border: none;
+    color: var(--bg);
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    font-weight: 600;
+    transition: opacity 0.2s;
+  }
+
+  .btn-connect:hover { opacity: 0.85; }
+
+  #error-msg {
+    margin-top: 0.8rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--red);
+    display: none;
+  }
+
+  /* Update timer */
+  .update-info {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-align: right;
+    margin-top: 1rem;
+  }
+
+  #dashboard { display: none; }
+
+  .alert-banner {
+    display: none;
+    background: rgba(255,51,102,0.1);
+    border: 1px solid var(--red);
+    border-radius: 4px;
+    padding: 0.8rem 1.2rem;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--red);
+    margin-bottom: 1.2rem;
+    letter-spacing: 1px;
+  }
+
+  .alert-banner.show { display: block; animation: fadeIn 0.3s; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
+  .temp-warn { color: var(--red) !important; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- AUTH PANEL -->
+  <div id="auth-panel">
+    <h2>// Conectar ao Arduino Cloud</h2>
+    <div class="field">
+      <label>Client ID</label>
+      <input type="text" id="client-id" placeholder="seu_client_id" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>Client Secret</label>
+      <input type="password" id="client-secret" placeholder="seu_client_secret">
+    </div>
+    <button class="btn-connect" onclick="connect()">Conectar</button>
+    <div id="error-msg"></div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard">
+    <header>
+      <div class="logo">REGIX<span>/</span>MONITOR</div>
+      <div class="status-bar">
+        <div class="dot" id="status-dot"></div>
+        <span id="status-text">conectando...</span>
+      </div>
+    </header>
+
+    <div class="alert-banner" id="alert-banner">
+      ⚠ TEMPERATURA ACIMA DO LIMITE
+    </div>
+
+    <div class="grid">
+      <!-- Temperatura -->
+      <div class="card">
+        <div class="card-label">// temperatura</div>
+        <div class="card-value" id="val-temp">--<span class="card-unit">°C</span></div>
+        <div class="card-sub" id="sub-temp">aguardando leitura...</div>
+      </div>
+
+      <!-- Umidade -->
+      <div class="card humidity">
+        <div class="card-label">// umidade relativa</div>
+        <div class="card-value" id="val-umid">--<span class="card-unit">%</span></div>
+        <div class="card-sub" id="sub-umid">aguardando leitura...</div>
+      </div>
+
+      <!-- Temperatura Limite -->
+      <div class="card limit">
+        <div class="card-label">// temperatura limite</div>
+        <div class="card-value" id="val-limite">--<span class="card-unit">°C</span></div>
+        <div class="slider-wrap">
+          <input type="range" id="slider-limite" min="0" max="50" value="30"
+            oninput="onSliderInput(this.value)">
+          <div class="slider-labels"><span>0°C</span><span>25°C</span><span>50°C</span></div>
+        </div>
+        <button class="btn-apply" id="btn-apply" onclick="applyLimit()">▶ Aplicar Limite</button>
+      </div>
+
+      <!-- Status LEDs -->
+      <div class="card status">
+        <div class="card-label">// status dos indicadores</div>
+        <div class="leds">
+          <div class="led-item">
+            <div class="led-indicator" id="led-verm"></div>
+            <div>
+              <div class="led-label">LED Vermelho</div>
+              <div class="led-state" id="state-verm">DESLIGADO</div>
+            </div>
+          </div>
+          <div class="led-item">
+            <div class="led-indicator" id="led-azul"></div>
+            <div>
+              <div class="led-label">LED Azul</div>
+              <div class="led-state" id="state-azul">DESLIGADO</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="update-info" id="update-info">última atualização: --</div>
+  </div>
+
+</div>
+
+<script>
+  const THING_ID = 'c436f3bc-3f02-48a2-b431-fee884c5bf38';
+  const PROP = {
+    temperatura: 'f6ce77e7-e456-4f27-99ac-8e3ef2e19a33',
+    umidade:     'c991a7f1-4ad0-41e6-b47a-56152ff26a99',
+    temp_limite: 'b0ee7a1a-5cea-4781-90c8-02cfb81c269e',
+    led_azul:    '468dd9e2-d555-4946-9565-86f7c6b22466',
+    led_verm:    '8239c595-3c02-48d5-bd21-58c73a232727',
+  };
+
+  let token = null;
+  let tokenExpiry = 0;
+  let clientId = '', clientSecret = '';
+  let refreshInterval = null;
+  let sliderDirty = false;
+
+  async function getToken() {
+    const body = `grant_type=client_credentials&client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}&audience=https%3A%2F%2Fapi2.arduino.cc%2Fiot`;
+    const res = await fetch('http://localhost:8888/iot/v1/clients/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body
+    });
+    if (!res.ok) throw new Error('Credenciais inválidas');
+    const data = await res.json();
+    token = data.access_token;
+    tokenExpiry = Date.now() + (data.expires_in - 30) * 1000;
+  }
+
+  async function ensureToken() {
+    if (!token || Date.now() > tokenExpiry) await getToken();
+  }
+
+  async function fetchProperties() {
+    await ensureToken();
+    const res = await fetch(`http://localhost:8888/iot/v2/things/${THING_ID}/properties`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!res.ok) throw new Error('Erro ao buscar dados');
+    return await res.json();
+  }
+
+  async function writeProperty(propId, value) {
+    await ensureToken();
+    const res = await fetch(`http://localhost:8888/iot/v2/things/${THING_ID}/properties/${propId}/publish`, {
+      method: 'PUT',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ value })
+    });
+    if (!res.ok) throw new Error('Erro ao enviar valor');
+  }
+
+  function updateUI(props) {
+    const byName = {};
+    props.forEach(p => byName[p.variable_name] = p.last_value);
+
+    const temp = byName.temperatura;
+    const umid = byName.umidade;
+    const limite = byName.temp_limite;
+    const verm = byName.led_verm;
+    const azul = byName.led_azul;
+
+    // Temperatura
+    const tempEl = document.getElementById('val-temp');
+    tempEl.innerHTML = `${temp !== undefined ? temp.toFixed(1) : '--'}<span class="card-unit">°C</span>`;
+    if (temp !== undefined && limite !== undefined && temp > limite) {
+      tempEl.classList.add('temp-warn');
+      document.getElementById('alert-banner').classList.add('show');
+    } else {
+      tempEl.classList.remove('temp-warn');
+      document.getElementById('alert-banner').classList.remove('show');
+    }
+
+    // Umidade
+    document.getElementById('val-umid').innerHTML =
+      `${umid !== undefined ? umid.toFixed(0) : '--'}<span class="card-unit">%</span>`;
+
+    // Limite
+    if (!sliderDirty && limite !== undefined) {
+      document.getElementById('val-limite').innerHTML =
+        `${limite}<span class="card-unit">°C</span>`;
+      document.getElementById('slider-limite').value = limite;
+    }
+
+    // LEDs
+    const ledV = document.getElementById('led-verm');
+    const ledA = document.getElementById('led-azul');
+    ledV.className = 'led-indicator' + (verm ? ' on-red' : '');
+    ledA.className = 'led-indicator' + (azul ? ' on-blue' : '');
+    document.getElementById('state-verm').textContent = verm ? 'LIGADO' : 'DESLIGADO';
+    document.getElementById('state-azul').textContent = azul ? 'LIGADO' : 'DESLIGADO';
+
+    // Timestamp
+    const now = new Date().toLocaleTimeString('pt-BR');
+    document.getElementById('update-info').textContent = `última atualização: ${now}`;
+
+    // Status
+    document.getElementById('status-dot').className = 'dot online';
+    document.getElementById('status-text').textContent = 'online';
+  }
+
+  function onSliderInput(val) {
+    sliderDirty = true;
+    document.getElementById('val-limite').innerHTML =
+      `${val}<span class="card-unit">°C</span>`;
+  }
+
+  async function applyLimit() {
+    const btn = document.getElementById('btn-apply');
+    const val = parseInt(document.getElementById('slider-limite').value);
+    btn.disabled = true;
+    btn.textContent = '▶ Enviando...';
+    try {
+      await writeProperty(PROP.temp_limite, val);
+      sliderDirty = false;
+      btn.textContent = '✓ Aplicado';
+      setTimeout(() => { btn.textContent = '▶ Aplicar Limite'; btn.disabled = false; }, 2000);
+    } catch(e) {
+      btn.textContent = '✗ Erro — tentar novamente';
+      btn.disabled = false;
+    }
+  }
+
+  async function refresh() {
+    try {
+      const props = await fetchProperties();
+      updateUI(props);
+    } catch(e) {
+      document.getElementById('status-dot').className = 'dot error';
+      document.getElementById('status-text').textContent = 'erro de conexão';
+    }
+  }
+
+  async function connect() {
+    clientId = document.getElementById('client-id').value.trim();
+    clientSecret = document.getElementById('client-secret').value.trim();
+    const errEl = document.getElementById('error-msg');
+    errEl.style.display = 'none';
+
+    if (!clientId || !clientSecret) {
+      errEl.textContent = 'Preencha Client ID e Client Secret.';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    try {
+      await getToken();
+      document.getElementById('auth-panel').style.display = 'none';
+      document.getElementById('dashboard').style.display = 'block';
+      await refresh();
+      refreshInterval = setInterval(refresh, 10000);
+    } catch(e) {
+      errEl.textContent = 'Erro: ' + e.message;
+      errEl.style.display = 'block';
+    }
+  }
+</script>
+</body>
+</html>
