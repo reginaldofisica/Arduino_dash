@@ -268,7 +268,6 @@
     font-family: var(--mono);
     font-size: 0.8rem;
     color: var(--text);
-    margin-bottom: 0.3rem;
   }
 
   .led-state {
@@ -459,6 +458,10 @@
       <label>Client Secret</label>
       <input type="password" id="client-secret" placeholder="seu_client_secret">
     </div>
+    <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.8rem">
+      <input type="checkbox" id="remember-me" style="accent-color:var(--accent);width:14px;height:14px;cursor:pointer">
+      <label for="remember-me" style="font-family:var(--mono);font-size:0.65rem;letter-spacing:2px;color:var(--muted);text-transform:uppercase;cursor:pointer;margin:0">Lembrar credenciais</label>
+    </div>
     <button class="btn-connect" onclick="connect()">Conectar</button>
     <div id="error-msg"></div>
   </div>
@@ -576,7 +579,7 @@
 
   async function getToken() {
     const body = `grant_type=client_credentials&client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}&audience=https%3A%2F%2Fapi2.arduino.cc%2Fiot`;
-    const res = await fetch('https://arduino-proxy-production.up.railway.app/iot/v1/clients/token', {
+    const res = await fetch('http://localhost:8888/iot/v1/clients/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body
@@ -593,7 +596,7 @@
 
   async function fetchProperties() {
     await ensureToken();
-    const res = await fetch(`https://arduino-proxy-production.up.railway.app/iot/v2/things/${THING_ID}/properties`, {
+    const res = await fetch(`http://localhost:8888/iot/v2/things/${THING_ID}/properties`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
     if (!res.ok) throw new Error('Erro ao buscar dados');
@@ -602,7 +605,7 @@
 
   async function writeProperty(propId, value) {
     await ensureToken();
-    const res = await fetch(`https://arduino-proxy-production.up.railway.app/iot/v2/things/${THING_ID}/properties/${propId}/publish`, {
+    const res = await fetch(`http://localhost:8888/iot/v2/things/${THING_ID}/properties/${propId}/publish`, {
       method: 'PUT',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -790,7 +793,7 @@
     await ensureToken();
     const to = new Date();
     const from = new Date(to.getTime() - currentPeriodHours * 3600 * 1000);
-    const url = `https://arduino-proxy-production.up.railway.app/iot/v2/things/${THING_ID}/properties/${propId}/timeseries?from=${from.toISOString()}&to=${to.toISOString()}`;
+    const url = `http://localhost:8888/iot/v2/things/${THING_ID}/properties/${propId}/timeseries?from=${from.toISOString()}&to=${to.toISOString()}`;
     const res = await fetch(url, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
@@ -828,6 +831,7 @@
     clientId = document.getElementById('client-id').value.trim();
     clientSecret = document.getElementById('client-secret').value.trim();
     const errEl = document.getElementById('error-msg');
+    const remember = document.getElementById('remember-me').checked;
     errEl.style.display = 'none';
 
     if (!clientId || !clientSecret) {
@@ -838,6 +842,15 @@
 
     try {
       await getToken();
+
+      if (remember) {
+        localStorage.setItem('arduino_client_id', clientId);
+        localStorage.setItem('arduino_client_secret', clientSecret);
+      } else {
+        localStorage.removeItem('arduino_client_id');
+        localStorage.removeItem('arduino_client_secret');
+      }
+
       document.getElementById('auth-panel').style.display = 'none';
       document.getElementById('dashboard').style.display = 'block';
       initChart();
@@ -850,6 +863,17 @@
       errEl.style.display = 'block';
     }
   }
+
+  // Carrega credenciais salvas ao abrir a página
+  window.addEventListener('load', () => {
+    const savedId = localStorage.getItem('arduino_client_id');
+    const savedSecret = localStorage.getItem('arduino_client_secret');
+    if (savedId && savedSecret) {
+      document.getElementById('client-id').value = savedId;
+      document.getElementById('client-secret').value = savedSecret;
+      document.getElementById('remember-me').checked = true;
+    }
+  });
 </script>
 </body>
 </html>
