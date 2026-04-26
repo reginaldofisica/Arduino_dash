@@ -579,7 +579,7 @@
 
   async function getToken() {
     const body = `grant_type=client_credentials&client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}&audience=https%3A%2F%2Fapi2.arduino.cc%2Fiot`;
-    const res = await fetch('http://localhost:8888/iot/v1/clients/token', {
+    const res = await fetch('https://arduino-proxy-production.up.railway.app/iot/v1/clients/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body
@@ -596,7 +596,7 @@
 
   async function fetchProperties() {
     await ensureToken();
-    const res = await fetch(`http://localhost:8888/iot/v2/things/${THING_ID}/properties`, {
+    const res = await fetch(`https://arduino-proxy-production.up.railway.app/iot/v2/things/${THING_ID}/properties`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
     if (!res.ok) throw new Error('Erro ao buscar dados');
@@ -605,7 +605,7 @@
 
   async function writeProperty(propId, value) {
     await ensureToken();
-    const res = await fetch(`http://localhost:8888/iot/v2/things/${THING_ID}/properties/${propId}/publish`, {
+    const res = await fetch(`https://arduino-proxy-production.up.railway.app/iot/v2/things/${THING_ID}/properties/${propId}/publish`, {
       method: 'PUT',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -793,7 +793,7 @@
     await ensureToken();
     const to = new Date();
     const from = new Date(to.getTime() - currentPeriodHours * 3600 * 1000);
-    const url = `http://localhost:8888/iot/v2/things/${THING_ID}/properties/${propId}/timeseries?from=${from.toISOString()}&to=${to.toISOString()}`;
+    const url = `https://arduino-proxy-production.up.railway.app/iot/v2/things/${THING_ID}/properties/${propId}/timeseries?from=${from.toISOString()}&to=${to.toISOString()}`;
     const res = await fetch(url, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
