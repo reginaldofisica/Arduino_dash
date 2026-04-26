@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Monitoramento Remoto</title>
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
   :root {
     --bg: #0a0e1a;
@@ -267,6 +268,7 @@
     font-family: var(--mono);
     font-size: 0.8rem;
     color: var(--text);
+    margin-bottom: 0.3rem;
   }
 
   .led-state {
@@ -380,6 +382,67 @@
   @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 
   .temp-warn { color: var(--red) !important; }
+
+  /* Chart card */
+  .card.chart-card {
+    grid-column: 1 / -1;
+    padding: 1.5rem;
+  }
+
+  .chart-card::before { background: linear-gradient(90deg, var(--accent), var(--blue)); }
+
+  .chart-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.2rem;
+  }
+
+  .period-selector {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .period-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    letter-spacing: 1px;
+    padding: 0.3rem 0.7rem;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .period-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .period-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(0,212,255,0.08); }
+
+  .chart-wrap {
+    position: relative;
+    height: 260px;
+  }
+
+  .chart-legend {
+    display: flex;
+    gap: 1.5rem;
+    margin-top: 1rem;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+  }
 </style>
 </head>
 <body>
@@ -464,7 +527,34 @@
     </div>
 
     <div class="update-info" id="update-info">última atualização: --</div>
-  </div>
+
+    <!-- Gráfico histórico -->
+    <div class="grid" style="margin-top:1.2rem">
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div class="card-label" style="margin-bottom:0">// histórico</div>
+          <div class="period-selector">
+            <button class="period-btn" onclick="setPeriod(1)">1h</button>
+            <button class="period-btn active" onclick="setPeriod(6)">6h</button>
+            <button class="period-btn" onclick="setPeriod(24)">24h</button>
+            <button class="period-btn" onclick="setPeriod(168)">7d</button>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="historyChart"></canvas>
+        </div>
+        <div class="chart-legend">
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#00d4ff"></div>
+            Temperatura (°C)
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:#4488ff"></div>
+            Umidade (%)
+          </div>
+        </div>
+      </div>
+    </div>
 
 </div>
 
@@ -486,7 +576,7 @@
 
   async function getToken() {
     const body = `grant_type=client_credentials&client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}&audience=https%3A%2F%2Fapi2.arduino.cc%2Fiot`;
-    const res = await fetch('http://localhost:8888/iot/v1/clients/token', {
+    const res = await fetch('https://arduino-proxy-production.up.railway.app/iot/v1/clients/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body
@@ -503,7 +593,7 @@
 
   async function fetchProperties() {
     await ensureToken();
-    const res = await fetch(`http://localhost:8888/iot/v2/things/${THING_ID}/properties`, {
+    const res = await fetch(`https://arduino-proxy-production.up.railway.app/iot/v2/things/${THING_ID}/properties`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
     if (!res.ok) throw new Error('Erro ao buscar dados');
@@ -512,7 +602,7 @@
 
   async function writeProperty(propId, value) {
     await ensureToken();
-    const res = await fetch(`http://localhost:8888/iot/v2/things/${THING_ID}/properties/${propId}/publish`, {
+    const res = await fetch(`https://arduino-proxy-production.up.railway.app/iot/v2/things/${THING_ID}/properties/${propId}/publish`, {
       method: 'PUT',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -604,6 +694,136 @@
     }
   }
 
+  let chart = null;
+  let currentPeriodHours = 6;
+
+  function initChart() {
+    const ctx = document.getElementById('historyChart').getContext('2d');
+    chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'Temperatura (°C)',
+            data: [],
+            borderColor: '#00d4ff',
+            backgroundColor: 'rgba(0,212,255,0.06)',
+            borderWidth: 1.5,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.3,
+            fill: true,
+            yAxisID: 'yTemp',
+          },
+          {
+            label: 'Umidade (%)',
+            data: [],
+            borderColor: '#4488ff',
+            backgroundColor: 'rgba(68,136,255,0.06)',
+            borderWidth: 1.5,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.3,
+            fill: true,
+            yAxisID: 'yUmid',
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#0f1629',
+            borderColor: '#1e2d4a',
+            borderWidth: 1,
+            titleColor: '#4a6080',
+            bodyColor: '#c8d8f0',
+            titleFont: { family: 'Share Tech Mono', size: 10 },
+            bodyFont: { family: 'Share Tech Mono', size: 11 },
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: 'rgba(30,45,74,0.6)' },
+            ticks: {
+              color: '#4a6080',
+              font: { family: 'Share Tech Mono', size: 10 },
+              maxTicksLimit: 8,
+              maxRotation: 0,
+            }
+          },
+          yTemp: {
+            position: 'left',
+            grid: { color: 'rgba(30,45,74,0.6)' },
+            ticks: {
+              color: '#00d4ff',
+              font: { family: 'Share Tech Mono', size: 10 },
+              callback: v => v.toFixed(1) + '°'
+            }
+          },
+          yUmid: {
+            position: 'right',
+            grid: { drawOnChartArea: false },
+            ticks: {
+              color: '#4488ff',
+              font: { family: 'Share Tech Mono', size: 10 },
+              callback: v => v.toFixed(0) + '%'
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function setPeriod(hours) {
+    currentPeriodHours = hours;
+    document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+    event.target.classList.add('active');
+    fetchHistory();
+  }
+
+  async function fetchTimeseries(propId) {
+    await ensureToken();
+    const to = new Date();
+    const from = new Date(to.getTime() - currentPeriodHours * 3600 * 1000);
+    const url = `https://arduino-proxy-production.up.railway.app/iot/v2/things/${THING_ID}/properties/${propId}/timeseries?from=${from.toISOString()}&to=${to.toISOString()}`;
+    const res = await fetch(url, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.data || [];
+  }
+
+  function formatLabel(isoStr) {
+    const d = new Date(isoStr);
+    if (currentPeriodHours <= 24) {
+      return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+
+  async function fetchHistory() {
+    if (!chart) return;
+    try {
+      const [tempData, umidData] = await Promise.all([
+        fetchTimeseries(PROP.temperatura),
+        fetchTimeseries(PROP.umidade)
+      ]);
+
+      chart.data.labels = tempData.map(d => formatLabel(d.time));
+      chart.data.datasets[0].data = tempData.map(d => d.value);
+      chart.data.datasets[1].data = umidData.map(d => parseFloat(d.value.toFixed(1)));
+      chart.update();
+    } catch(e) {
+      console.error('Erro ao buscar histórico:', e);
+    }
+  }
+
   async function connect() {
     clientId = document.getElementById('client-id').value.trim();
     clientSecret = document.getElementById('client-secret').value.trim();
@@ -620,8 +840,11 @@
       await getToken();
       document.getElementById('auth-panel').style.display = 'none';
       document.getElementById('dashboard').style.display = 'block';
+      initChart();
       await refresh();
+      await fetchHistory();
       refreshInterval = setInterval(refresh, 10000);
+      setInterval(fetchHistory, 60000);
     } catch(e) {
       errEl.textContent = 'Erro: ' + e.message;
       errEl.style.display = 'block';
